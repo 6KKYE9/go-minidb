@@ -29,6 +29,7 @@ type value struct {
 	str   string // 简单字符串 / 错误 / 批量字符串内容
 	num   int64  // 整数
 	array []value
+	isNil bool // 批量字符串的空和 nil 不同（$0\r\n vs $-1\r\n）
 	err   bool
 }
 
@@ -73,7 +74,7 @@ func readValue(r *bufio.Reader) (value, error) {
 		}
 		if length < 0 {
 			// $-1 表示 nil
-			return value{typ: typeBulk, str: ""}, nil
+			return value{typ: typeBulk, isNil: true}, nil
 		}
 		buf := make([]byte, length+2) // 内容 + \r\n
 		if _, err := io.ReadFull(r, buf); err != nil {
@@ -122,8 +123,14 @@ func writeValue(w *bufio.Writer, v value) error {
 			return err
 		}
 	case typeBulk:
-		if _, err := fmt.Fprintf(w, "$%d\r\n%s\r\n", len(v.str), v.str); err != nil {
-			return err
+		if v.isNil {
+			if _, err := fmt.Fprintf(w, "$-1\r\n"); err != nil {
+				return err
+			}
+		} else {
+			if _, err := fmt.Fprintf(w, "$%d\r\n%s\r\n", len(v.str), v.str); err != nil {
+				return err
+			}
 		}
 	case typeArray:
 		if _, err := fmt.Fprintf(w, "*%d\r\n", len(v.array)); err != nil {
@@ -156,7 +163,7 @@ func (v value) command() (string, []string, error) {
 
 // okReply / errReply 是常用的两种回复构造器。
 func okReply() value            { return value{typ: typeSimple, str: "OK"} }
-func nilReply() value           { return value{typ: typeBulk, str: ""} }
+func nilReply() value           { return value{typ: typeBulk, isNil: true} }
 func errReply(msg string) value { return value{typ: typeError, str: msg, err: true} }
 func intReply(n int64) value    { return value{typ: typeInteger, num: n} }
 func bulkReply(s string) value  { return value{typ: typeBulk, str: s} }

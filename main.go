@@ -35,8 +35,9 @@ func writeFileAtomic(path string, data []byte) error {
 	return f.Close()
 }
 
-// renameFile 同目录改名，在多数系统上是原子操作。
+// renameFile 同目录改名。Windows 上 os.Rename 不覆盖已有文件，先删掉目标。
 func renameFile(old, new string) error {
+	os.Remove(new)
 	return os.Rename(old, new)
 }
 
